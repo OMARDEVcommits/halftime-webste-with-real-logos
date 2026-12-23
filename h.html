@@ -91,6 +91,25 @@ header{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:16px;p
 .big.ko{font-size:26px}
 .sheet h4{margin:0 0 10px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);font-weight:600}
 .note{color:var(--mute);font-size:13px;margin:16px 0 0}
+.api-block{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.api-block h4{margin-bottom:8px}
+.api-stats-wrap{max-height:260px;overflow:auto}
+.api-stats{width:100%;border-collapse:collapse;font-size:11px}
+.api-stats th,.api-stats td{padding:5px 3px;border-bottom:1px solid var(--line)}
+.api-stats thead th{color:var(--mute);font-weight:600}
+.api-stats td:first-child,.api-stats td:last-child{text-align:right;font-family:var(--f-mono)}
+.api-stats td:nth-child(2){color:var(--mute)}
+.api-form-team{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
+.api-form-label{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;font-weight:600}
+.api-form-label .crest{width:20px;height:22px}
+.api-formation-team{border-top:1px solid var(--line);padding:8px 0}
+.api-formation-meta{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.api-formation-meta span{color:var(--mute);font-family:var(--f-mono)}
+.api-players{margin-top:6px}
+.api-players summary{cursor:pointer;color:var(--mute);font-size:12px}
+.api-player-list{display:grid;gap:4px;max-height:220px;overflow:auto;list-style:none;margin:8px 0 0;padding:0}
+.api-player-list li{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.api-player-list li span:last-child{color:var(--mute);white-space:nowrap}
 
 .tm{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-weight:600;font-size:14px;min-width:0;border:0;background:none;padding:4px;border-radius:12px}
 .tm:hover{background:var(--bg)}
@@ -171,7 +190,7 @@ footer{max-width:1280px;margin:24px auto 0;color:var(--mute);font-size:12px;font
     <div class="ad mr" role="complementary" aria-label="Advertisement"><small>Advertisement · 300×250</small><b>Your ad here</b></div>
   </aside>
 </div>
-<footer>Scores and club logos come from ESPN’s <a href="https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard" target="_blank" rel="noopener noreferrer">public scoreboard feed</a> (no API key). Data refreshes automatically; this is an unofficial endpoint with no SLA and it may be delayed or unavailable. Match stats and lineups are not included. Kick-off times use your local time.</footer>
+<footer>Scores, recent form, match stats, formations and lineups come from ESPN’s <a href="https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard" target="_blank" rel="noopener noreferrer">public API</a> (no API key) when available. Player ratings are shown only if ESPN provides them; none are estimated. Data refreshes automatically, but this unofficial endpoint has no SLA and may be delayed or unavailable. Kick-off times use your local time.</footer>
 
 <script>
 const LEAGUES={epl:{n:"Premier League",s:"f"},laliga:{n:"La Liga",s:"f"},bun:{n:"Bundesliga",s:"f"},seriea:{n:"Serie A",s:"f"},ligue1:{n:"Ligue 1",s:"f"},ucl:{n:"Champions League",s:"f"},nba:{n:"NBA",s:"b"}};
@@ -180,6 +199,7 @@ let M=[];
 const TEAM_LOGOS={},TEAM_CODES={};
 const FEEDS={epl:"soccer/eng.1",laliga:"soccer/esp.1",bun:"soccer/ger.1",seriea:"soccer/ita.1",ligue1:"soccer/fra.1",ucl:"soccer/uefa.champions",nba:"basketball/nba"};
 const FEED_CACHE=new Map();
+const MATCH_DETAIL_CACHE=new Map(),MATCH_DETAIL_PENDING=new Map();
 let lastUpdated=null;
 const S={sport:"f",lg:"epl",date:"all",st:"all",q:"",sel:null,team:null};
 const $=s=>document.querySelector(s);
@@ -192,12 +212,10 @@ function crest(a){
 }
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const API_BASE="https://site.api.espn.com/apis/site/v2/sports";
-const utcDate=d=>`${d.getUTCFullYear()}${String(d.getUTCMonth()+1).padStart(2,"0")}${String(d.getUTCDate()).padStart(2,"0")}`;
-function dateOffset(date,days){const d=new Date(`${date.slice(0,4)}-${date.slice(4,6)}-${date.slice(6,8)}T00:00:00Z`);d.setUTCDate(d.getUTCDate()+days);return utcDate(d)}
-async function fetchScoreboard(lg,date){
+async function fetchScoreboard(lg){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
   try{
-    const response=await fetch(`${API_BASE}/${FEEDS[lg]}/scoreboard?dates=${date}&limit=1000`,{signal:controller.signal});
+    const response=await fetch(`${API_BASE}/${FEEDS[lg]}/scoreboard?limit=1000`,{signal:controller.signal});
     if(!response.ok)throw new Error(`${lg}: ESPN returned HTTP ${response.status}`);
     const data=await response.json();
     if(!Array.isArray(data.events))throw new Error(`${lg}: ESPN returned an invalid scoreboard`);
@@ -216,18 +234,27 @@ async function fetchScoreboard(lg,date){
       const score=value=>value==null||value===""?null:Number.isFinite(Number(value))?Number(value):null;
       const state=status.state==="in"?"live":status.completed===true||status.state==="post"?"final":"scheduled";
       return[{id:String(event.id),lg,t:new Date(event.date),h:String(home.team.id),a:String(away.team.id),st:state,
-        hs:score(home.score),as:score(away.score),status:status.shortDetail||status.detail||status.description||""}];
+        hs:state==="scheduled"?null:score(home.score),as:state==="scheduled"?null:score(away.score),status:status.shortDetail||status.detail||status.description||""}];
     });
   }finally{clearTimeout(timeout)}
 }
-async function updateFeed(initial=false){
-  const today=utcDate(new Date()),dates=initial?[dateOffset(today,-1),today,dateOffset(today,1)]:[today];
-  const requests=dates.flatMap(date=>Object.keys(FEEDS).map(lg=>({date,lg})));
-  const results=await Promise.allSettled(requests.map(({date,lg})=>fetchScoreboard(lg,date)));
+async function fetchMatchSummary(m){
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+    const response=await fetch(`${API_BASE}/${FEEDS[m.lg]}/summary?event=${encodeURIComponent(m.id)}`,{signal:controller.signal});
+    if(!response.ok)throw new Error(`ESPN returned HTTP ${response.status}`);
+    const data=await response.json();
+    if(!data||typeof data!=="object")throw new Error("ESPN returned invalid match details");
+    return data;
+  }finally{clearTimeout(timeout)}
+}
+async function updateFeed(){
+  const requests=Object.keys(FEEDS);
+  const results=await Promise.allSettled(requests.map(lg=>fetchScoreboard(lg)));
   const errors=[];
   results.forEach((result,index)=>{
-    const {date,lg}=requests[index],cacheKey=`${date}:${lg}`;
-    if(result.status==="fulfilled")FEED_CACHE.set(cacheKey,result.value);
+    const lg=requests[index];
+    if(result.status==="fulfilled")FEED_CACHE.set(lg,result.value);
     else errors.push(`${LEAGUES[lg].n}: ${result.reason?.message||"request failed"}`);
   });
   if(results.some(result=>result.status==="fulfilled"))lastUpdated=new Date();
@@ -259,7 +286,7 @@ function renderDates(base){
    days.map(([k,d])=>`<button class="chip" type="button" data-d="${k}" aria-pressed="${S.date===k}"><b>${d.toLocaleDateString("en-GB",{weekday:"short"})}</b><span>${d.getDate()} ${d.toLocaleDateString("en-GB",{month:"short"})}</span></button>`).join("");
 }
 function row(m){
-  const scored=m.hs!=null&&m.as!=null,fin=m.st==="final",live=m.st==="live";
+  const scored=m.st!=="scheduled"&&m.hs!=null&&m.as!=null,fin=m.st==="final",live=m.st==="live";
   const hw=scored&&m.hs>m.as,aw=scored&&m.as>m.hs;
   const left=live?`<span class="st live">${esc(m.status||"LIVE")}</span>`:fin?`<span class="st ft">FT</span>`:`<span class="st">${fmtTime(m.t)}</span>`;
   const sc=v=>scored?`<span class="s">${v}</span>`:"";
@@ -282,17 +309,118 @@ function renderList(){
     return `<section class="group"><div class="gh"><h3>${LEAGUES[k].n}</h3><small>${by[k].length} matches</small></div><div class="card">${html}</div></section>`+(gi===0?AD:"")}).join("");
 }
 const tm=a=>`<button type="button" class="tm" data-team="${esc(a)}">${crest(a)}<span>${esc(TEAMS[a])}</span></button>`;
+function recentFormHtml(m,data){
+  const groups=Array.isArray(data.lastFiveGames)?data.lastFiveGames:[];
+  const resultFor=(game,teamId)=>{
+    if(!game)return null;
+    const homeId=String(game.homeTeamId||""),awayId=String(game.awayTeamId||"");
+    if(game.homeTeamScore==null||game.homeTeamScore===""||game.awayTeamScore==null||game.awayTeamScore==="")return null;
+    const home=Number(game.homeTeamScore),away=Number(game.awayTeamScore);
+    if(!Number.isFinite(home)||!Number.isFinite(away))return null;
+    const own=teamId===homeId?home:teamId===awayId?away:null;
+    const other=teamId===homeId?away:teamId===awayId?home:null;
+    if(own===null||other===null)return null;
+    return own>other?"W":own<other?"L":"D";
+  };
+  const teamHtml=teamId=>{
+    const group=groups.find(item=>item&&String(item.team?.id)===teamId);
+    const events=Array.isArray(group?.events)?group.events:[];
+    const badges=events.map(game=>{
+      const result=resultFor(game,teamId);if(!result)return"";
+      const date=game.gameDate?new Date(game.gameDate):null;
+      const when=date&&!Number.isNaN(date.getTime())?` · ${fmtDay(date)}`:"";
+      const opponent=typeof game.opponent==="string"?game.opponent:game.opponent?.displayName||game.opponent?.name||game.opponent?.team?.displayName||"Opponent";
+      const title=`${opponent} ${game.score||""}${when}`;
+      return `<span class="fm ${result}" title="${esc(title)}">${result}</span>`;
+    }).join("");
+    return `<div class="api-form-team"><span class="api-form-label">${crest(teamId)}${esc(TEAMS[teamId]||group?.team?.displayName||"Team")}</span><span class="form" aria-label="Recent form">${badges||"<span class='note'>Unavailable</span>"}</span></div>`;
+  };
+  return `<section class="api-block"><h4>Recent form · last five</h4>${teamHtml(m.h)}${teamHtml(m.a)}</section>`;
+}
+function matchStatsHtml(m,data){
+  const teams=Array.isArray(data.boxscore?.teams)?data.boxscore.teams:[];
+  const home=teams.find(team=>String(team.team?.id)===m.h)||teams[0];
+  const away=teams.find(team=>String(team.team?.id)===m.a)||teams.find(team=>team!==home)||teams[1];
+  const homeStats=Array.isArray(home?.statistics)?home.statistics:[];
+  const awayStats=Array.isArray(away?.statistics)?away.statistics:[];
+  const keyOf=stat=>stat&&typeof stat==="object"?String(stat.name||stat.abbreviation||stat.label||stat.displayName||""):"";
+  const stats=new Map();
+  for(const stat of homeStats)if(keyOf(stat))stats.set(keyOf(stat),{label:stat.label||stat.displayName||stat.name||keyOf(stat),home:stat.displayValue??stat.value??"—",away:"—"});
+  for(const stat of awayStats)if(keyOf(stat)){
+    const key=keyOf(stat),current=stats.get(key)||{label:stat.label||stat.displayName||stat.name||key,home:"—",away:"—"};
+    current.away=stat.displayValue??stat.value??"—";stats.set(key,current);
+  }
+  const heading=m.st==="scheduled"?"Season team stats":"Match statistics";
+  const rows=[...stats.values()].map(stat=>`<tr><td>${esc(stat.home)}</td><th scope="row">${esc(stat.label)}</th><td>${esc(stat.away)}</td></tr>`).join("");
+  const empty=m.st==="scheduled"?"Season stats are not available in ESPN’s event feed.":"Match stats are not available in ESPN’s event feed.";
+  return `<section class="api-block"><h4>${heading}</h4>${rows?`<div class="api-stats-wrap"><table class="api-stats"><thead><tr><th scope="col">${esc(TEAMS[m.h]||"Home")}</th><th scope="col">Stat</th><th scope="col">${esc(TEAMS[m.a]||"Away")}</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<p class="note">${empty}</p>`}</section>`;
+}
+function playerRatingFromApi(player){
+  if(!player||typeof player!=="object")return null;
+  const values=[player.rating,player.averageRating,player.athlete?.rating,player.athlete?.averageRating];
+  const rating=values.find(value=>value!==undefined&&value!==null&&value!=="");
+  if(rating&&typeof rating==="object")return rating.displayValue??rating.value??null;
+  return rating??null;
+}
+function formationsHtml(data){
+  const rosters=Array.isArray(data.rosters)?data.rosters:[];
+  const available=rosters.filter(team=>team&&(team.formation||(Array.isArray(team.roster)&&team.roster.length)));
+  if(!available.length)return `<section class="api-block"><h4>Formations & players</h4><p class="note">Lineups and formations have not been provided by ESPN yet.</p></section>`;
+  let hasRatings=false;
+  const html=available.map(team=>{
+    const teamId=String(team.team?.id||""),name=team.team?.displayName||TEAMS[teamId]||"Team";
+    const players=Array.isArray(team.roster)?team.roster:[];
+    const playerList=players.map(player=>{
+      if(!player||typeof player!=="object")return"";
+      const rating=playerRatingFromApi(player);if(rating!==null)hasRatings=true;
+      const playerName=player.athlete?.displayName||player.athlete?.fullName||player.name||"Player";
+      const position=player.position?.abbreviation||player.position?.displayName||"";
+      const starter=player.starter===true?" · Starter":"";
+      const ratingLabel=rating===null?"Rating unavailable":`Rating ${rating}`;
+      return `<li><span>${esc(playerName)}${position?` · ${esc(position)}`:""}${starter}</span><span>${esc(ratingLabel)}</span></li>`;
+    }).join("");
+    return `<div class="api-formation-team"><div class="api-formation-meta"><strong>${esc(name)}</strong><span>${esc(team.formation||"Formation unavailable")}</span></div>${players.length?`<details class="api-players"><summary>Players & ratings (${players.length})</summary><ul class="api-player-list">${playerList}</ul></details>`:""}</div>`;
+  }).join("");
+  const ratingNote=hasRatings?"Ratings shown only where ESPN provides them.":"ESPN has not provided player ratings for this match; no ratings are estimated.";
+  return `<section class="api-block"><h4>Formations & players</h4>${html}<p class="note">${ratingNote}</p></section>`;
+}
+function renderMatchDetails(m,data){
+  if(S.sel!==m.id||S.team)return;
+  const host=$("#match-data");if(!host)return;
+  host.innerHTML=matchStatsHtml(m,data)+recentFormHtml(m,data)+(LEAGUES[m.lg].s==="f"?formationsHtml(data):"");
+}
+function loadMatchDetails(m){
+  const host=$("#match-data");if(!host)return;
+  const cached=MATCH_DETAIL_CACHE.get(m.id),fresh=cached&&Date.now()-cached.updatedAt<90000;
+  if(cached)renderMatchDetails(m,cached.data);
+  if(fresh||MATCH_DETAIL_PENDING.has(m.id))return;
+  if(!cached)host.innerHTML=`<p class="note">Loading match details from ESPN…</p>`;
+  const request=fetchMatchSummary(m);
+  MATCH_DETAIL_PENDING.set(m.id,request);
+  request.then(data=>{
+    MATCH_DETAIL_CACHE.set(m.id,{data,updatedAt:Date.now()});
+    renderMatchDetails(m,data);
+  }).catch(error=>{
+    if(S.sel!==m.id||S.team)return;
+    const message=`Could not load match details from ESPN: ${error.message||"request failed"}`;
+    if(cached)host.insertAdjacentHTML("beforeend",`<p class="note">${esc(message)}; showing the last available data.</p>`);
+    else host.innerHTML=`<p class="note">${esc(message)}</p>`;
+  }).finally(()=>{
+    if(MATCH_DETAIL_PENDING.get(m.id)===request)MATCH_DETAIL_PENDING.delete(m.id);
+  });
+}
 function renderSheet(){
   const m=M.find(match=>match.id===S.sel);if(!m){$("#sheet").innerHTML=`<p class="note">Select a match to see its details.</p>`;return}
-  const scored=m.hs!=null&&m.as!=null,fin=m.st==="final",live=m.st==="live";
+  const scored=m.st!=="scheduled"&&m.hs!=null&&m.as!=null,fin=m.st==="final",live=m.st==="live";
   const mid=scored?`<div class="big">${m.hs} – ${m.as}</div>`:`<div class="big ko">${fmtTime(m.t)}</div>`;
   const top=`<div class="meta"><span>${LEAGUES[m.lg].n}</span><span class="num">${fmtDay(m.t)}</span></div><div class="face">${tm(m.h)}${mid}${tm(m.a)}</div>`;
   const body=fin
-    ?`<h4>Full time</h4><p class="note">Score reported by ESPN. Detailed match events, stats and lineups are not included in this feed.</p>`
+    ?`<h4>Full time</h4><p class="note">Match stats, recent form and formations are loaded from ESPN when available.</p>`
     :live
-      ?`<h4>${esc(m.status||"In progress")}</h4><p class="note">Live score reported by ESPN.</p>`
-      :`<h4>${esc(m.status||"Upcoming")}</h4><p class="note">Kick-off ${fmtTime(m.t)} local time. No prediction data is shown.</p>`;
-  $("#sheet").innerHTML=top+body;
+      ?`<h4>${esc(m.status||"In progress")}</h4><p class="note">Live scores and match stats are loaded from ESPN when available.</p>`
+      :`<h4>${esc(m.status||"Upcoming")}</h4><p class="note">Kick-off ${fmtTime(m.t)} local time. Team stats and recent form are from ESPN; match stats and lineups are available after ESPN publishes them.</p>`;
+  $("#sheet").innerHTML=top+body+`<div id="match-data" class="api-data"><p class="note">Loading match details from ESPN…</p></div>`;
+  loadMatchDetails(m);
 }
 function renderTeam(){
   const t=S.team, ms=M.filter(m=>m.h===t||m.a===t), fin=ms.filter(m=>m.st==="final"&&m.hs!=null&&m.as!=null), up=ms.filter(m=>m.st!=="final");
@@ -348,6 +476,6 @@ document.addEventListener("click",e=>{
 });
 $("#q").addEventListener("input",e=>{S.q=e.target.value;if(S.team)S.team=null;renderAll()});
 renderAll();
-updateFeed(true);
+updateFeed();
 setInterval(()=>{if(document.visibilityState==="visible")updateFeed()},90000);
 </script>
