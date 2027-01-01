@@ -1,3 +1,4 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Halftime Scores</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -663,25 +664,48 @@ footer{max-width:1280px;margin:24px auto 0;color:var(--mute);font-size:12px;font
   .tools #theme{margin-left:auto}
 }
 @media (max-width:760px){
-  body{padding-inline:10px}
-  header{gap:10px;padding-block:12px}
-  .brand{width:100%}
-  .sports{width:100%;justify-content:stretch}
-  .sports button{flex:1}
-  .tools{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:8px}
-  .tools #q{grid-column:1;min-width:0}
-  .tools #theme{grid-column:2;margin:0}
-  .tools #explore-blogs{grid-column:1/-1;width:100%}
-  .shell{gap:14px}
-  .rail{max-width:100%;scroll-snap-type:x proximity}
+  body{padding-inline:8px;font-size:14px}
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-block:8px}
+  .brand{width:auto;font-size:21px}
+  .brand svg{width:30px;height:30px}
+  .sports{display:flex;grid-column:1/-1;width:100%;justify-content:stretch}
+  .sports button{flex:1;padding:7px 12px;font-size:13px}
+  .tools{display:flex;width:auto;margin-left:0;gap:6px}
+  .tools #q{width:44px;height:44px;padding:8px 11px;border-radius:50%;cursor:pointer;transition:width .18s ease}
+  .tools #q:focus{width:150px;border-radius:999px}
+  .tools #theme{width:44px;height:44px;margin:0}
+  .tools #explore-blogs{display:block;width:auto;padding:8px 12px;font-size:12px}
+  .shell{display:flex;flex-direction:column;gap:10px}
+  .board{order:1;width:100%;min-width:0}
+  .rail{order:2;display:flex;position:static;width:100%;max-width:100%;flex-direction:row;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x proximity}
+  .rail h2{display:none}
+  .lg{flex:none;scroll-snap-align:start;gap:8px;padding:8px 11px}
+  .side{order:3;display:flex;position:static;width:100%;min-width:0;gap:12px}
+  #feed-status{margin-bottom:8px;font-size:11px}
+  .adwrap{margin-bottom:8px}
+  .ad.lb{height:58px;min-height:58px}
+  .ad.lb small{font-size:8px}
+  .ad.lb b{font-size:13px}
+  .ad.fd{min-height:72px;height:72px}
+  .ad.fd small{font-size:9px}
+  .ad.fd b{font-size:14px}
+  .ad.mr{max-height:150px}
   .lg{scroll-snap-align:start}
   .dates,.blog-categories{max-width:100%}
-  .seg{flex-wrap:wrap}
-  .seg button{flex:1 1 auto}
-  .row{grid-template-columns:48px minmax(0,1fr) 22px;padding-inline:10px}
+  .view-tabs{display:flex}
+  .dates{margin-bottom:6px;padding-block:2px 6px}
+  .chip{min-width:58px;padding:5px 10px;border-radius:10px}
+  .seg{flex-wrap:nowrap;margin-bottom:10px}
+  .seg button{flex:1 1 auto;padding:7px 8px;white-space:nowrap}
+  .gh h3{font-size:16px}
+  .group{margin-bottom:12px}
+  .row{grid-template-columns:44px minmax(0,1fr) 18px;padding:10px 8px}
   .t{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}
-  .face{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px}
+  .t .n{font-size:14px}
+  .face{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px;margin-block:16px}
   .face .n{font-size:12px;overflow-wrap:anywhere}
+  .sheet{padding:16px}
+  .side{gap:12px}
   .api-stats-wrap,.standings-table-wrap{max-width:100%;overflow-x:auto}
   .api-stats-wrap table,.standings-table-wrap table{min-width:520px}
   .team-data-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -691,9 +715,18 @@ footer{max-width:1280px;margin:24px auto 0;color:var(--mute);font-size:12px;font
   .social-footer{flex-wrap:wrap}
 }
 @media (max-width:420px){
-  .row{grid-template-columns:44px minmax(0,1fr) 20px;padding-inline:8px}
+  .brand{font-size:19px}
+  .brand svg{width:28px;height:28px}
+  .tools #q{width:40px;height:40px}
+  .tools #q:focus{width:130px}
+  .tools #theme{width:40px;height:40px}
+  .row{grid-template-columns:40px minmax(0,1fr) 18px;padding-inline:6px}
   .row .t .crest{width:20px;height:23px}
-  .big{font-size:28px}
+  .t{gap:5px}
+  .t .n{font-size:13px}
+  .t .s{font-size:15px}
+  .big{font-size:26px}
+  .sheet{padding:14px}
   .blog-section,.admin-panel{margin-inline:0;padding:16px}
   .blog-popup-card{padding:18px}
   .admin-entry{grid-template-columns:minmax(0,1fr) auto}
