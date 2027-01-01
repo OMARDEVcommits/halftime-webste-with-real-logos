@@ -1809,16 +1809,10 @@ document.addEventListener("error",e=>{
 const BLOG_STORAGE_KEY="halftime-custom-blogs";
 const BLOG_ADMIN_PASSWORD_KEY="halftime-admin-password";
 const BLOG_ADMIN_SESSION_KEY="halftime-admin-unlocked";
-const BLOG_SEED=[
-  {id:"seed-sports",title:"Why matchday data makes every fixture richer",category:"sports",summary:"Live scores, league tables and player statistics turn a familiar fixture into a story about form, momentum and the decisions that shape the result.",url:"",source:"Halftime",icon:"⚽"},
-  {id:"seed-games",title:"The worlds behind modern video games",category:"games",summary:"Explore how game design, communities and digital worlds have transformed play from a simple pastime into a global creative culture.",url:"",source:"Halftime",icon:"🎮"},
-  {id:"seed-travel",title:"A better way to discover a new city",category:"travel",summary:"Start with local stories, public landmarks and the rhythm of everyday life to plan a trip that feels less rushed and more memorable.",url:"",source:"Halftime",icon:"✈"},
-  {id:"seed-everything",title:"Stories worth following beyond the scoreboard",category:"everything",summary:"Culture, science and current ideas connect the things we watch, play and visit. This section brings those wider stories into one place.",url:"",source:"Halftime",icon:"◉"}
-];
 let blogCategory="all";
 let customBlogs=[];
 try{customBlogs=JSON.parse(localStorage.getItem(BLOG_STORAGE_KEY)||"[]").filter(post=>post.source==="Editor")}catch(error){customBlogs=[]}
-const blogPosts=()=>[...customBlogs,...BLOG_SEED];
+const blogPosts=()=>customBlogs;
 function mediaHtml(post,withControls=false){
   const items=post.mediaItems?.length?post.mediaItems:(post.mediaType&&post.mediaData?[{type:post.mediaType,data:post.mediaData}]:[]);
   const item=items[0];
