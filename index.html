@@ -621,6 +621,10 @@ footer{max-width:1280px;margin:24px auto 0;color:var(--mute);font-size:12px;font
 .admin-media-preview.visible{display:grid;place-items:center}
 .admin-media-preview img,.admin-media-preview video{max-width:100%;max-height:260px;object-fit:contain}
 .admin-media-item{position:relative;width:100%;display:grid;place-items:center}
+.admin-media-item[draggable="true"]{cursor:grab}
+.admin-media-item[draggable="true"]:active{cursor:grabbing}
+.admin-media-controls{position:absolute;left:8px;right:8px;bottom:8px;display:flex;justify-content:flex-end;gap:6px}
+.admin-media-position{border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:5px 10px;font-size:12px;font-weight:600}
 .admin-media-remove{position:absolute;top:8px;right:8px;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:4px 9px;font-weight:700}
 .admin-paste-zone{grid-column:1/-1;border:1px dashed var(--pitch);border-radius:12px;padding:14px;text-align:center;color:var(--mute);cursor:text}
 .admin-paste-zone:focus{outline:2px solid var(--pitch)}
@@ -796,7 +800,7 @@ footer{max-width:1280px;margin:24px auto 0;color:var(--mute);font-size:12px;font
     <input name="id" type="hidden">
     <label>Title<input name="title" required maxlength="120"></label>
     <label>Category<select name="category" required><option value="sports">Sports</option><option value="games">Games</option><option value="travel">Travel</option><option value="everything">Everything</option></select></label>
-    <label class="full">Blog content<textarea name="summary" required></textarea></label>
+    <label class="full">Blog content<textarea name="summary" required aria-describedby="blog-content-help"></textarea><small id="blog-content-help">Place the cursor where a picture or video should appear, then use "Insert at cursor" below it.</small></label>
     <label class="full">Article URL<input name="url" type="url" placeholder="https://example.com/article"></label>
     <label>Pictures or videos<input name="media" type="file" accept="image/*,video/*" multiple></label>
     <div id="admin-media-preview" class="admin-media-preview"></div>
@@ -2029,8 +2033,26 @@ function postMediaItems(post){
   return post.mediaType&&post.mediaData?[{type:post.mediaType,data:post.mediaData}]:[];
 }
 function blogArticleHtml(post){
-  const items=postMediaItems(post),paragraphs=String(post.summary||"").split(/\n\s*\n/).filter(p=>p.trim());
-  if(!items.length)return `<p>${esc(post.summary||"")}</p>`;
+  const items=postMediaItems(post),summary=String(post.summary||""),markerPattern=/\[\[media:([a-zA-Z0-9_-]+)\]\]/g;
+  if(markerPattern.test(summary)){
+    markerPattern.lastIndex=0;
+    const itemsById=new Map(items.map(item=>[item.id,item]));
+    let html="",lastIndex=0,match;
+    const appendText=text=>{
+      const paragraphs=text.split(/\n\s*\n/).filter(paragraph=>paragraph.trim());
+      html+=paragraphs.map(paragraph=>`<p>${esc(paragraph)}</p>`).join("");
+    };
+    while((match=markerPattern.exec(summary))){
+      appendText(summary.slice(lastIndex,match.index));
+      const item=itemsById.get(match[1]);
+      if(item)html+=mediaItemHtml(post,item,true);
+      lastIndex=match.index+match[0].length;
+    }
+    appendText(summary.slice(lastIndex));
+    return html;
+  }
+  const paragraphs=summary.split(/\n\s*\n/).filter(p=>p.trim());
+  if(!items.length)return `<p>${esc(summary)}</p>`;
   if(paragraphs.length===1){
     const words=paragraphs[0].trim().split(/\s+/);
     const middle=Math.max(1,Math.floor(words.length/2));
@@ -2120,10 +2142,11 @@ document.querySelectorAll("[data-blog-category]").forEach(button=>button.addEven
 }));
 let pendingMedia=[];
 function previewMedia(items=pendingMedia){
-  pendingMedia=items;
+  pendingMedia=items.map((item,index)=>item.id?item:{...item,id:`media-${Date.now()}-${index}`});
   const preview=$("#admin-media-preview");
-  preview.innerHTML=pendingMedia.map((item,index)=>`<div class="admin-media-item">
+  preview.innerHTML=pendingMedia.map((item,index)=>`<div class="admin-media-item" draggable="true" data-drag-media="${index}">
     ${item.type==="image"?`<img src="${esc(item.data)}" alt="${esc(item.name||"Selected picture")}">`:`<video src="${esc(item.data)}" controls></video>`}
+    <div class="admin-media-controls"><button type="button" class="admin-media-position" data-insert-media="${index}">Insert at cursor</button></div>
     <button type="button" class="admin-media-remove" data-remove-media="${index}" aria-label="Remove ${esc(item.name||"media")}">×</button>
   </div>`).join("");
   preview.classList.toggle("visible",pendingMedia.length>0);
@@ -2134,16 +2157,97 @@ function readMediaFiles(files){
     if(!file||(!file.type.startsWith("image/")&&!file.type.startsWith("video/")))return;
     if(file.size>1024*1024){$("#blog-status").textContent="Media must be smaller than 1 MB for browser storage.";return}
     const reader=new FileReader();
-    reader.onload=()=>previewMedia([...pendingMedia,{type:file.type.startsWith("image/")?"image":"video",data:String(reader.result||""),name:file.name}]);
+    reader.onload=()=>previewMedia([...pendingMedia,{id:`media-${Date.now()}-${pendingMedia.length}`,type:file.type.startsWith("image/")?"image":"video",data:String(reader.result||""),name:file.name}]);
     reader.onerror=()=>{$("#blog-status").textContent=`Could not read ${file.name}. Please choose it again.`};
     reader.readAsDataURL(file);
   });
 }
 $("#admin-blog-form").elements.media.addEventListener("change",event=>readMediaFiles(event.target.files));
+function getTextareaCaretOffset(textarea,clientX,clientY){
+  const mirror=document.createElement("div");
+  const style=getComputedStyle(textarea);
+  [...style].forEach(property=>{
+    mirror.style[property]=style.getPropertyValue(property);
+  });
+  mirror.style.position="fixed";
+  mirror.style.visibility="hidden";
+  mirror.style.height="auto";
+  mirror.style.width=`${textarea.clientWidth}px`;
+  mirror.style.left="-9999px";
+  mirror.style.top="0";
+  mirror.style.whiteSpace="pre-wrap";
+  mirror.style.overflowWrap="break-word";
+  mirror.textContent=textarea.value.substring(0,textarea.selectionStart);
+  const marker=document.createElement("span");
+  marker.textContent=textarea.value.substring(textarea.selectionStart)||"\u200b";
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const rect=textarea.getBoundingClientRect();
+  const scrollTop=textarea.scrollTop;
+  const scrollLeft=textarea.scrollLeft;
+  const x=clientX-rect.left+scrollLeft;
+  const y=clientY-rect.top+scrollTop;
+  const lines=textarea.value.split("\n");
+  let offset=0;
+  const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
+  const lineIndex=Math.max(0,Math.min(lines.length-1,Math.floor(y/lineHeight)));
+  offset=lines.slice(0,lineIndex).reduce((total,line)=>total+line.length+1,0);
+  const canvas=document.createElement("canvas");
+  const context=canvas.getContext("2d");
+  context.font=`${style.fontSize} ${style.fontFamily}`;
+  const line=lines[lineIndex]||"";
+  let character=0;
+  for(;character<line.length;character++){
+    if(context.measureText(line.substring(0,character+1)).width>x)break;
+  }
+  mirror.remove();
+  return Math.min(textarea.value.length,offset+character);
+}
+$("#admin-media-preview").addEventListener("dragstart",event=>{
+  const item=event.target.closest("[data-drag-media]");
+  if(!item)return;
+  event.dataTransfer.effectAllowed="move";
+  event.dataTransfer.setData("text/plain",item.dataset.dragMedia);
+});
+const blogTextarea=$("#admin-blog-form").elements.summary;
+blogTextarea.addEventListener("dragover",event=>{
+  event.preventDefault();
+  event.dataTransfer.dropEffect="move";
+});
+blogTextarea.addEventListener("drop",event=>{
+  event.preventDefault();
+  const index=Number(event.dataTransfer.getData("text/plain"));
+  const item=pendingMedia[index];
+  if(!item)return;
+  const marker=`[[media:${item.id}]]`;
+  blogTextarea.value=blogTextarea.value.replaceAll(marker,"");
+  const offset=getTextareaCaretOffset(blogTextarea,event.clientX,event.clientY);
+  blogTextarea.setRangeText(marker,offset,offset,"end");
+  blogTextarea.focus();
+  blogTextarea.dispatchEvent(new Event("input",{bubbles:true}));
+});
 $("#admin-media-preview").addEventListener("click",event=>{
+  const insert=event.target.closest("[data-insert-media]");
+  if(insert){
+    const item=pendingMedia[Number(insert.dataset.insertMedia)];
+    const textarea=$("#admin-blog-form").elements.summary;
+    const start=textarea.selectionStart??textarea.value.length;
+    const end=textarea.selectionEnd??start;
+    const marker=`[[media:${item.id}]]`;
+    textarea.setRangeText(marker,start,end,"end");
+    textarea.focus();
+    textarea.dispatchEvent(new Event("input",{bubbles:true}));
+    return;
+  }
   const remove=event.target.closest("[data-remove-media]");
   if(!remove)return;
-  previewMedia(pendingMedia.filter((item,index)=>index!==Number(remove.dataset.removeMedia)));
+  const index=Number(remove.dataset.removeMedia);
+  const removed=pendingMedia[index];
+  const textarea=$("#admin-blog-form").elements.summary;
+  if(removed){
+    textarea.value=textarea.value.replaceAll(`[[media:${removed.id}]]`,"");
+  }
+  previewMedia(pendingMedia.filter((item,itemIndex)=>itemIndex!==index));
 });
 $("#admin-paste-zone").addEventListener("paste",event=>{
   const files=[...event.clipboardData.items].map(entry=>entry.getAsFile()).filter(file=>file&&(file.type.startsWith("image/")||file.type.startsWith("video/")));
@@ -2163,7 +2267,7 @@ $("#admin-blog-form").addEventListener("submit",event=>{
     url:String(form.get("url")||"").trim(),
     source:"Editor",
     icon:"✦",
-    mediaItems:pendingMedia.map(item=>({type:item.type,data:item.data,name:item.name||""}))
+    mediaItems:pendingMedia.map(item=>({id:item.id,type:item.type,data:item.data,name:item.name||""}))
   };
   const index=customBlogs.findIndex(item=>item.id===id);
   if(index>=0)customBlogs[index]=post;else customBlogs.unshift(post);
